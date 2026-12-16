@@ -96,15 +96,17 @@ push, and publishes them to Releases when a `v*` tag is pushed.
 
 ## Android (Termux)
 
-Binary Linux arm64 tersedia dari GitHub Releases (`pan-opencode-linux-arm64`).
-Unduh ke folder Download Android, lalu:
+Binary Linux arm64 tersedia dari GitHub Releases
+(<https://github.com/adisentosa334-lang/pan-opencode/releases/latest>).
+Di Termux:
 
 ```sh
 pkg install ca-certificates curl
 mkdir -p ~/pan-opencode && cd ~/pan-opencode
-cp /sdcard/Download/pan-opencode-linux-arm64 .
-cp /sdcard/Download/android-rotate.sh .
-cp /sdcard/Download/termux-start.sh .
+BASE=https://github.com/adisentosa334-lang/pan-opencode/releases/latest/download
+curl -fL -o pan-opencode-linux-arm64 "$BASE/pan-opencode-linux-arm64"
+curl -fL -o android-rotate.sh "$BASE/android-rotate.sh"
+curl -fL -o termux-start.sh "$BASE/termux-start.sh"
 chmod +x pan-opencode-linux-arm64 android-rotate.sh termux-start.sh
 ```
 
