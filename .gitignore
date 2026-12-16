@@ -1,0 +1,17 @@
+# runtime secrets and state
+api-key.txt
+config.json
+tunnel-url.txt
+*.log
+
+# built binaries
+*.exe
+pan-opencode-linux-amd64
+pan-opencode-linux-arm64
+pan-opencode-linux-armv7
+pan-opencode-darwin-*
+
+# local tunnel credentials
+cloudflared.yml
+*.json
+!package.json

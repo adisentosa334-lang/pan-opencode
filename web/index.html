@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pan-opencode</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-panel">
+    <h1>pan-opencode</h1>
+    <p class="muted">Masukkan API key untuk membuka panel.</p>
+    <label for="loginKey">API key</label>
+    <input id="loginKey" name="key" type="password" autocomplete="off" required>
+    <p id="loginError" class="error-text" role="alert" hidden></p>
+    <button type="submit" class="primary">Buka panel</button>
+  </form>
+</div>
+
+<div id="app" class="layout" hidden>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-name">pan-opencode</span>
+      <span id="sideDot" class="dot" title="status"></span>
+    </div>
+    <nav aria-label="Navigasi panel">
+      <a href="#overview" class="nav-link" data-section="overview">Ringkasan</a>
+      <a href="#egress" class="nav-link" data-section="egress">Egress</a>
+      <a href="#warp" class="nav-link" data-section="warp">WARP</a>
+      <a href="#tor" class="nav-link" data-section="tor">Tor</a>
+      <a href="#opencode" class="nav-link" data-section="opencode">OpenCode</a>
+      <a href="#api" class="nav-link" data-section="api">API dan Tunnel</a>
+      <a href="#settings" class="nav-link" data-section="settings">Pengaturan</a>
+      <a href="#logs" class="nav-link" data-section="logs">Log</a>
+    </nav>
+    <button id="logoutBtn" type="button" class="secondary sidebar-foot">Keluar</button>
+  </aside>
+
+  <main>
+    <div id="globalError" class="banner error" role="alert" hidden>
+      <span id="globalErrorText"></span>
+      <button id="retryBtn" type="button" class="secondary">Coba lagi</button>
+    </div>
+
+    <section id="overview" class="panel">
+      <header class="panel-head">
+        <h2>Ringkasan</h2>
+        <button id="testEgressBtn" type="button" class="secondary">Tes egress</button>
+      </header>
+      <div id="statusLoading" class="muted">Memuat status...</div>
+      <div id="statusBody" hidden>
+        <dl class="facts">
+          <div><dt>Egress aktif</dt><dd id="fEffective">-</dd></div>
+          <div><dt>Mode</dt><dd id="fMode">-</dd></div>
+          <div><dt>IP publik</dt><dd id="fIP" class="mono">-</dd></div>
+          <div><dt>Cloudflare colo</dt><dd id="fColo" class="mono">-</dd></div>
+          <div><dt>Uptime</dt><dd id="fUptime">-</dd></div>
+          <div><dt>Tunnel publik</dt><dd id="fTunnel" class="mono">-</dd></div>
+        </dl>
+        <p id="ipError" class="error-text" role="alert" hidden></p>
+      </div>
+    </section>
+
+    <section id="egress" class="panel">
+      <header class="panel-head">
+        <h2>Egress</h2>
+      </header>
+      <p class="muted">Pilih jalur keluar request ke OpenCode. Mode auto memakai proxy openhop di 127.0.0.1:41987 bila listening, kalau tidak langsung.</p>
+      <form id="egressForm">
+        <fieldset>
+          <legend>Mode egress</legend>
+          <label class="choice"><input type="radio" name="egressMode" value="auto"> Auto (openhop proxy bila hidup)</label>
+          <label class="choice"><input type="radio" name="egressMode" value="proxy"> HTTP proxy</label>
+          <label class="choice"><input type="radio" name="egressMode" value="tor"> Tor SOCKS5</label>
+          <label class="choice"><input type="radio" name="egressMode" value="direct"> Langsung (tanpa proxy)</label>
+        </fieldset>
+        <div class="field" id="proxyField">
+          <label for="proxyUrl">URL HTTP proxy</label>
+          <input id="proxyUrl" type="text" placeholder="http://127.0.0.1:41987" spellcheck="false">
+        </div>
+        <div class="field" id="torField">
+          <label for="torAddr">Alamat SOCKS5 Tor</label>
+          <input id="torAddr" type="text" placeholder="127.0.0.1:9050" spellcheck="false">
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary">Simpan egress</button>
+          <span id="egressMsg" class="feedback" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="warp" class="panel">
+      <header class="panel-head">
+        <h2>WARP</h2>
+        <button id="warpRefreshBtn" type="button" class="secondary">Muat ulang</button>
+      </header>
+      <p class="muted">Kontrol Cloudflare WARP lewat warp-cli. Tombol IP baru menjalankan rotate-keys, endpoint reset, lalu reconnect.</p>
+      <dl class="facts">
+        <div><dt>Status</dt><dd id="warpState">-</dd></div>
+        <div><dt>Binary</dt><dd id="warpCli" class="mono">-</dd></div>
+      </dl>
+      <pre id="warpRaw" class="raw" aria-label="Output warp-cli">-</pre>
+      <div class="actions">
+        <button type="button" class="secondary warp-action" data-action="connect">Connect</button>
+        <button type="button" class="secondary warp-action" data-action="disconnect">Disconnect</button>
+        <button type="button" class="primary warp-action" data-action="hop">IP baru</button>
+        <button type="button" class="secondary warp-action" data-action="rotate-keys">Rotate keys</button>
+        <button type="button" class="secondary warp-action" data-action="endpoint-reset">Reset endpoint</button>
+      </div>
+      <p id="warpMsg" class="feedback" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="tor" class="panel">
+      <header class="panel-head">
+        <h2>Tor</h2>
+        <button id="torRefreshBtn" type="button" class="secondary">Muat ulang</button>
+      </header>
+      <p class="muted">Tor dipakai bila mode egress adalah Tor SOCKS5. Rotate circuit mengirim SIGNAL NEWNYM ke control port 9051 atau 9151.</p>
+      <dl class="facts">
+        <div><dt>Alamat SOCKS5</dt><dd id="torAddrShow" class="mono">-</dd></div>
+        <div><dt>SOCKS 9050 / 9150</dt><dd id="torSocks">-</dd></div>
+        <div><dt>Control 9051 / 9151</dt><dd id="torControl">-</dd></div>
+      </dl>
+      <div class="actions">
+        <button id="torRotateBtn" type="button" class="primary">Rotate circuit</button>
+      </div>
+      <p id="torMsg" class="feedback" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="opencode" class="panel">
+      <header class="panel-head">
+        <h2>OpenCode</h2>
+        <button id="ocRefreshBtn" type="button" class="secondary">Muat ulang</button>
+      </header>
+      <p class="muted">Login memakai OpenCode CLI yang terpasang. Dashboard membaca kredensial dari auth.json, atau pakai API key langsung.</p>
+      <dl class="facts">
+        <div><dt>CLI</dt><dd id="ocCli" class="mono">-</dd></div>
+        <div><dt>Versi</dt><dd id="ocVersion">-</dd></div>
+        <div><dt>Auth file</dt><dd id="ocAuthFile" class="mono">-</dd></div>
+        <div><dt>Key gateway</dt><dd id="ocConfigKey" class="mono">-</dd></div>
+      </dl>
+      <div class="field">
+        <label for="ocKey">OpenCode API key</label>
+        <input id="ocKey" type="text" placeholder="public atau oc_sk_..." spellcheck="false" autocomplete="off">
+        <p class="hint">Impor key dari auth.json OpenCode CLI, atau tempel key manual. Key disimpan di config.json.</p>
+      </div>
+      <div class="actions">
+        <button id="ocSaveBtn" type="button" class="primary">Simpan key</button>
+        <button id="ocImportBtn" type="button" class="secondary">Impor key dari CLI</button>
+        <button id="ocTestBtn" type="button" class="secondary">Tes key</button>
+        <button id="ocCopyCmdBtn" type="button" class="secondary">Salin perintah login</button>
+        <span id="ocMsg" class="feedback" role="status" aria-live="polite"></span>
+      </div>
+      <h3>Perintah login CLI</h3>
+      <pre id="ocLoginCmd" class="raw" aria-label="Perintah login OpenCode">-</pre>
+      <h3>Kredensial CLI</h3>
+      <pre id="ocProviders" class="raw" aria-label="Kredensial OpenCode">-</pre>
+    </section>
+
+    <section id="api" class="panel">
+      <header class="panel-head">
+        <h2>API dan Tunnel</h2>
+      </header>
+      <p class="muted">API key ini dipakai PanRouter-Go dan dashboard. Jangan dibagikan.</p>
+      <div class="field">
+        <label for="apiKeyShow">API key</label>
+        <div class="inline">
+          <input id="apiKeyShow" type="text" readonly class="mono">
+          <button id="copyKeyBtn" type="button" class="secondary">Salin</button>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="regenBtn" type="button" class="secondary">Buat ulang API key</button>
+        <span id="keyMsg" class="feedback" role="status" aria-live="polite"></span>
+      </div>
+
+      <h3>Tunnel publik</h3>
+      <div class="field">
+        <label for="publicUrlShow">Base URL PanRouter</label>
+        <div class="inline">
+          <input id="publicUrlShow" type="text" readonly class="mono">
+          <button id="copyUrlBtn" type="button" class="secondary">Salin</button>
+        </div>
+      </div>
+      <p class="muted">Di PanRouter-Go tambahkan provider OpenAI-compatible dengan base URL di atas ditambah <span class="mono">/v1</span> dan API key di atas.</p>
+      <p id="urlMsg" class="feedback" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="settings" class="panel">
+      <header class="panel-head">
+        <h2>Pengaturan</h2>
+      </header>
+      <form id="settingsForm">
+        <div class="field">
+          <label for="maxRetries">Maks retry setelah rotasi</label>
+          <input id="maxRetries" type="number" min="0" max="10" step="1">
+        </div>
+        <div class="field">
+          <label for="rotateCmd">Perintah rotasi (opsional)</label>
+          <input id="rotateCmd" type="text" placeholder="kosong: pakai WARP atau Tor" spellcheck="false">
+          <p class="hint">Dijalankan shell saat upstream membalas 429 FreeUsageLimitError. Kosongkan untuk memakai WARP hop atau Tor NEWNYM.</p>
+        </div>
+        <div class="field">
+          <label for="publicUrlInput">Override URL publik (opsional)</label>
+          <input id="publicUrlInput" type="text" placeholder="https://opencode.renunganbot.qzz.io" spellcheck="false">
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary">Simpan pengaturan</button>
+          <span id="settingsMsg" class="feedback" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="logs" class="panel">
+      <header class="panel-head">
+        <h2>Log</h2>
+        <button id="logsRefreshBtn" type="button" class="secondary">Muat ulang</button>
+      </header>
+      <div id="logsEmpty" class="muted" hidden>Belum ada log.</div>
+      <pre id="logsBody" class="raw logs" aria-label="Log server"></pre>
+    </section>
+  </main>
+</div>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <h3 id="confirmTitle">Buat ulang API key?</h3>
+  <p>Key lama langsung tidak berlaku. PanRouter-Go perlu diubah ke key baru.</p>
+  <form method="dialog" class="actions">
+    <button type="submit" value="cancel" class="secondary">Batal</button>
+    <button type="submit" value="confirm" class="primary" id="confirmRegen">Buat ulang</button>
+  </form>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>
