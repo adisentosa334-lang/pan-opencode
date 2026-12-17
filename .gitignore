@@ -15,3 +15,7 @@ pan-opencode-darwin-*
 cloudflared.yml
 *.json
 !package.json
+
+# local phone bundle
+dist-android/
+*.zip

@@ -1,0 +1,10 @@
+# Android config template. Copy to cloudflared.yml and fill in your own ids.
+# The phone tunnel used by this project:
+#   opencode-phone.renunganbot.qzz.io -> a0f7064d-4020-4591-9a42-0e02d85ee05a
+tunnel: a0f7064d-4020-4591-9a42-0e02d85ee05a
+credentials-file: /data/data/com.termux/files/home/pan-opencode/credentials.json
+protocol: auto
+ingress:
+  - hostname: opencode-phone.renunganbot.qzz.io
+    service: http://127.0.0.1:8787
+  - service: http_status:404

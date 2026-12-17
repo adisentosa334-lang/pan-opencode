@@ -125,7 +125,7 @@ Salin `cloudflared` (linux arm64), file credentials `<uuid>.json`, dan
 ```yaml
 tunnel: <uuid>
 credentials-file: /data/data/com.termux/files/home/pan-opencode/credentials.json
-protocol: http2
+protocol: auto
 ingress:
   - hostname: panopencode.example.com
     service: http://127.0.0.1:8787
@@ -193,7 +193,9 @@ Yang berubah di Android:
 - `warp-cli` tidak ada. Pakai Tor (`pkg install tor`, jalankan, set mode Tor
   SOCKS5 `127.0.0.1:9050`) atau proxy HTTP/SOCKS lain.
 - `cloudflared` arm64 bisa diunduh dan dipakai dengan `-cloudflared` atau
-  named tunnel `-tunnel-config`.
+  named tunnel `-tunnel-config`. `protocol: auto` memakai QUIC; ganti ke
+  `protocol: http2` kalau operator memblokir UDP 7844. Kalau error sertifikat,
+  set `SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"`.
 - Airplane mode tidak bisa diubah aplikasi biasa. Dengan root, pakai
   `android-rotate.sh` lewat `-rotate-cmd "./android-rotate.sh"`. Tanpa root,
   pakai ADB dari PC atau toggle manual.

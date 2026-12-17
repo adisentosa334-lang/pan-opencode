@@ -1,7 +1,7 @@
 # Example named tunnel config. Copy to cloudflared.yml and fill the ids.
 tunnel: REPLACE-TUNNEL-UUID
 credentials-file: /data/data/com.termux/files/home/.cloudflared/REPLACE-TUNNEL-UUID.json
-protocol: http2
+protocol: auto
 ingress:
   - hostname: pan-opencode.example.com
     service: http://127.0.0.1:8787
