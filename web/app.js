@@ -84,8 +84,11 @@ function renderStatus(st) {
   $("fEffective").textContent = eg.effective || "-";
   $("fMode").textContent = eg.mode || "-";
   $("fIP").textContent = ip.ip || "-";
+  const led = st.ledger || {};
+  $("fBlock").textContent = led.currentBlock || "-";
+  $("fLedger").textContent = led.enabled ? (led.spent + " / " + led.blocks + " terpakai") : "-";
+  $("fReset").textContent = led.resetUtc || "-";
   $("fColo").textContent = ip.colo || "-";
-  $("fUptime").textContent = fmtUptime(st.uptimeSec);
   const url = (st.tunnel && st.tunnel.publicUrl) || "";
   $("fTunnel").textContent = url || "-";
   $("publicUrlShow").value = url;
@@ -145,6 +148,7 @@ function readEgressFields() {
     egressMode: modeEl ? modeEl.value : "auto",
     proxyUrl: $("proxyUrl").value.trim(),
     torAddr: $("torAddr").value.trim(),
+    proxyPool: $("proxyPool").value,
   };
 }
 
@@ -153,6 +157,7 @@ function updateFieldVisibility() {
   const mode = modeEl ? modeEl.value : "auto";
   $("proxyField").hidden = mode !== "proxy";
   $("torField").hidden = mode !== "tor";
+  $("poolField").hidden = mode !== "pool";
 }
 
 function fillConfig(cfg) {
@@ -161,6 +166,7 @@ function fillConfig(cfg) {
   if (radio) radio.checked = true;
   $("proxyUrl").value = cfg.proxyUrl || "";
   $("torAddr").value = cfg.torAddr || "";
+  $("proxyPool").value = cfg.proxyPool || "";
   $("ocKey").value = cfg.opencodeKey || "";
   $("maxRetries").value = cfg.maxRetries;
   $("rotateCmd").value = cfg.rotateCmd || "";

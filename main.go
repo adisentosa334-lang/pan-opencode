@@ -34,6 +34,7 @@ type Config struct {
 	Cloudflared  string
 	ModelsTTL    time.Duration
 	WarpCLI      string
+	ProxyPool    string
 	EgressMode   string
 	TorAddr      string
 	PublicURL    string
@@ -136,6 +137,7 @@ func main() {
 	flag.StringVar(&cfg.TunnelToken, "tunnel-token", env("CLOUDFLARE_TUNNEL_TOKEN", ""), "Cloudflare named tunnel token (empty: quick trycloudflare.com tunnel)")
 	flag.StringVar(&cfg.TunnelConfig, "tunnel-config", env("PANOPENCODE_TUNNEL_CONFIG", ""), "cloudflared config.yml for a named tunnel (used when no token)")
 	flag.StringVar(&cfg.Cloudflared, "cloudflared", "", "path to cloudflared")
+	flag.StringVar(&cfg.ProxyPool, "proxy-pool", env("PANOPENCODE_PROXY_POOL", ""), "newline/whitespace-separated proxy pool for egressMode=pool")
 	flag.DurationVar(&cfg.ModelsTTL, "models-ttl", 10*time.Minute, "cache TTL for /v1/models")
 	flag.Parse()
 
@@ -157,7 +159,17 @@ func main() {
 	cfg.RotateCmd = appCfg.RotateCmd
 	cfg.EgressMode = appCfg.EgressMode
 	cfg.TorAddr = appCfg.TorAddr
-	cfg.PublicURL = appCfg.PublicURL
+	// The -proxy-pool flag (which defaults to the PANOPENCODE_PROXY_POOL
+	// environment) wins over a saved config.json; a saved pool keeps working
+	// when no flag or env is set.
+	if cfg.ProxyPool == "" {
+		cfg.ProxyPool = appCfg.ProxyPool
+	}
+	if strings.TrimSpace(cfg.ProxyPool) != "" {
+		appCfg.ProxyPool = cfg.ProxyPool
+		appCfg.EgressMode = "pool"
+	}
+	cfg.ProxyPool = appCfg.ProxyPool
 	cfg.Proxy = appCfg.ProxyURL
 	cfg.Cloudflared = findCloudflared(cfg.Cloudflared)
 	cfg.WarpCLI = findWarpCLI()
@@ -165,6 +177,11 @@ func main() {
 	client, effective, err := buildClient(appCfg)
 	if err != nil {
 		log.Fatalf("proxy config: %v", err)
+	}
+
+	pool, err := buildEgressPool(appCfg)
+	if err != nil {
+		log.Fatalf("proxy pool config: %v", err)
 	}
 
 	rotator := &Rotator{Cmd: appCfg.RotateCmd, WarpCLI: cfg.WarpCLI, Mode: appCfg.EgressMode}
@@ -175,7 +192,9 @@ func main() {
 		apiKey:    cfg.APIKey,
 		effective: effective,
 		client:    client,
+		pool:      pool,
 		rotator:   rotator,
+		ledger:    loadLedger(),
 		logger:    log.Default(),
 		started:   time.Now(),
 		logRing:   ring,

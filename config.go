@@ -18,9 +18,10 @@ import (
 
 // AppConfig is the persisted runtime configuration edited from the web UI.
 type AppConfig struct {
-	EgressMode  string `json:"egressMode"`  // auto | proxy | direct | tor
+	EgressMode  string `json:"egressMode"`  // auto | proxy | direct | tor | pool
 	ProxyURL    string `json:"proxyUrl"`    // used when egressMode=proxy (and auto probe target)
 	TorAddr     string `json:"torAddr"`     // SOCKS5 address for egressMode=tor
+	ProxyPool   string `json:"proxyPool"`   // whitespace/newline-separated proxy URLs for egressMode=pool
 	RotateCmd   string `json:"rotateCmd"`   // optional shell command run on free-limit
 	OpenCodeKey string `json:"opencodeKey"` // upstream OpenCode key ("public" for free tier)
 	MaxRetries  int    `json:"maxRetries"`  // retries after rotation on free-limit
@@ -32,6 +33,8 @@ const configFile = "config.json"
 func defaultAppConfig(cfg Config) AppConfig {
 	mode := "auto"
 	switch {
+	case strings.TrimSpace(cfg.ProxyPool) != "":
+		mode = "pool"
 	case cfg.Proxy == "direct" || cfg.Proxy == "":
 		mode = "direct"
 	case cfg.Proxy == "auto":
@@ -51,6 +54,7 @@ func defaultAppConfig(cfg Config) AppConfig {
 		EgressMode:  mode,
 		ProxyURL:    proxy,
 		TorAddr:     torAddr,
+		ProxyPool:   cfg.ProxyPool,
 		RotateCmd:   cfg.RotateCmd,
 		OpenCodeKey: cfg.OpenCodeKey,
 		MaxRetries:  cfg.MaxRetries,
@@ -83,7 +87,7 @@ func saveAppConfig(a AppConfig) error {
 
 func normalizeAppConfig(a *AppConfig) {
 	switch a.EgressMode {
-	case "auto", "proxy", "direct", "tor":
+	case "auto", "proxy", "direct", "tor", "pool":
 	default:
 		a.EgressMode = "auto"
 	}
@@ -115,6 +119,9 @@ func validateAppConfig(a AppConfig) error {
 		if _, _, err := net.SplitHostPort(strings.TrimSpace(a.TorAddr)); err != nil {
 			return fmt.Errorf("tor address must be host:port, e.g. 127.0.0.1:9050")
 		}
+	}
+	if a.EgressMode == "pool" && strings.TrimSpace(a.ProxyPool) == "" {
+		return fmt.Errorf("proxy pool list is empty in pool mode")
 	}
 	return nil
 }
@@ -152,6 +159,11 @@ func buildClient(a AppConfig) (*http.Client, string, error) {
 				effective = "proxy " + p
 			}
 		}
+	case "pool":
+		// The pool is managed separately on the Server (one client per
+		// egress block, rotated on 429). The client here is the
+		// direct fallback for models outside the free tier.
+		effective = "pool (" + fmt.Sprint(len(strings.Fields(a.ProxyPool))) + " exits)"
 	}
 	return &http.Client{Transport: tr}, effective, nil
 }

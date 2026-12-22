@@ -46,6 +46,8 @@ type Server struct {
 	clientMu sync.RWMutex
 	client  *http.Client
 	rotator *Rotator
+	pool    *EgressPool
+	ledger  *ledgerState
 	logger  *log.Logger
 
 	mu        sync.Mutex
@@ -146,6 +148,11 @@ func (s *Server) setAPIKey(k string) {
 }
 
 func (s *Server) httpClient() *http.Client {
+	if p := s.getPool(); p != nil {
+		if c := p.Current(); c != nil {
+			return c
+		}
+	}
 	s.clientMu.RLock()
 	c := s.client
 	s.clientMu.RUnlock()
@@ -158,10 +165,28 @@ func (s *Server) setClient(c *http.Client) {
 	s.clientMu.Unlock()
 }
 
+func (s *Server) getPool() *EgressPool {
+	s.appMu.RLock()
+	defer s.appMu.RUnlock()
+	return s.pool
+}
+
+func (s *Server) setPool(p *EgressPool) {
+	s.appMu.Lock()
+	s.pool = p
+	s.appMu.Unlock()
+}
+
 func (s *Server) closeIdle() {
 	if tr, ok := s.httpClient().Transport.(*http.Transport); ok {
 		tr.CloseIdleConnections()
 	}
+	if p := s.getPool(); p != nil {
+		p.CloseIdle()
+	}
+	s.mu.Lock()
+	s.ipAt = time.Time{}
+	s.mu.Unlock()
 }
 
 func (s *Server) auth(next http.HandlerFunc) http.Handler {
@@ -419,6 +444,28 @@ func (s *Server) handleForward(w http.ResponseWriter, r *http.Request, laneKey, 
 	cfg := s.getCfg()
 	apiKey := cfg.OpenCodeKey
 	headers := s.upstreamHeaders(apiKey, free, laneKey == "messages")
+	if free && s.ledger != nil {
+		if shaped := ensureGateShape(body, laneKey != "chat-completions"); !bytes.Equal(shaped, body) {
+			body = shaped
+		}
+		block := s.currentBlock(r.Context())
+		sess, usable := s.ledger.sessionFor(block, time.Now())
+		if !usable {
+			s.logger.Printf("egress block %s in 429 cooldown, rotating", block)
+			if !s.rotateAndRetry(r.Context(), "block-cooldown") {
+				writeJSONError(w, http.StatusServiceUnavailable, "egress_cooled", "all egress blocks in cooldown; rotating unavailable")
+				return
+			}
+			block = s.currentBlock(r.Context())
+			sess, usable = s.ledger.sessionFor(block, time.Now())
+			if !usable {
+				writeJSONError(w, http.StatusServiceUnavailable, "egress_cooled", "rotated egress still in cooldown")
+				return
+			}
+		}
+		headers["x-opencode-session"] = sess
+	}
+
 
 	maxAttempts := cfg.MaxRetries + 1
 	if maxAttempts < 1 {
@@ -454,6 +501,9 @@ func (s *Server) handleForward(w http.ResponseWriter, r *http.Request, laneKey, 
 			errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 			resp.Body.Close()
 			if isFreeLimit(errBody) && attempt < maxAttempts {
+				if free && s.ledger != nil {
+					s.ledger.noteSpent(s.currentBlock(r.Context()), time.Now(), retryAfterDuration(resp.Header))
+				}
 				s.logger.Printf("free limit hit (attempt %d/%d), rotating egress", attempt, maxAttempts)
 				if s.rotateAndRetry(r.Context(), "free-limit") {
 					continue
@@ -476,6 +526,14 @@ func isFreeLimit(body []byte) bool {
 }
 
 func (s *Server) rotateAndRetry(ctx context.Context, reason string) bool {
+	if p := s.getPool(); p != nil {
+		if active := p.Rotate(); active != "" {
+			s.logger.Printf("rotating egress (%s): pool -> %s", reason, active)
+			s.closeIdle()
+			time.Sleep(500 * time.Millisecond)
+			return true
+		}
+	}
 	if s.rotator == nil || !s.rotator.Rotate(ctx, reason) {
 		return false
 	}

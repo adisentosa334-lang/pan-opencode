@@ -16,6 +16,21 @@ Cloudflare tunnel so PanRouter-Go can call it from anywhere.
   the request.
 - Optional Cloudflare tunnel (`-tunnel`): quick `trycloudflare.com` URL, or
   named tunnel with `CLOUDFLARE_TUNNEL_TOKEN`.
+- Free-tier shape guard: for `-free` / `big-pickle` models the gateway forces
+  the wire shape the upstream gate requires — `stream: true`, `bash` + `read`
+  tools, an `<env>` block in the system prompt, and a canonical descending
+  `x-opencode-session` id — so any OpenAI-compatible client works keyless.
+- Egress quota ledger: the free tier meters per egress block (IPv6 `/64`,
+  IPv4 address), not per address, and resets 00:00 UTC. A block that returns
+  `429 FreeUsageLimitError` is parked until its `Retry-After` (or midnight
+  UTC); rotation then moves the request to a different block instead of
+  re-hammering the spent one. Sticky per-block session ids keep prompt-cache
+  affinity. State persists in `pan-ledger.json` and rolls over daily.
+- Proxy pool mode (`-proxy-pool "http://host:port socks5://host2:port2 ..."`
+  or `PANOPENCODE_PROXY_POOL`, or the dashboard "Proxy pool" mode). One proxy
+  = one egress block = one daily budget. On `429` the gateway advances to
+  the next proxy, so it works anywhere — local WARP MASQUE lane, residential
+  pool, VPS exits — with no `warp-cli` and no root on the host.
 
 ## Run
 
@@ -31,6 +46,9 @@ Cloudflare tunnel so PanRouter-Go can call it from anywhere.
 
 # custom rotator command
 .\pan-opencode.exe -rotate-cmd "python C:\path\to\openhop\src\zen_hop.py" -tunnel
+
+# proxy pool: one exit per line/whitespace; 429 rotates to the next exit
+.\pan-opencode.exe -proxy-pool "http://127.0.0.1:41987 socks5://vps:40002" -tunnel
 ```
 
 First run creates `api-key.txt` (incoming API key) and prints it. Protect the
@@ -212,6 +230,7 @@ Yang berubah di Android:
 | `OPENCODE_API_KEY` | `public` | upstream OpenCode key |
 | `PANOPENCODE_API_KEY` | generated file | incoming API key |
 | `PANOPENCODE_ROTATE_CMD` | empty | shell command run on free-limit |
+| `PANOPENCODE_PROXY_POOL` | empty | whitespace/newline-separated exit proxies; enables pool mode, rotates on 429 |
 | `CLOUDFLARE_TUNNEL_TOKEN` | empty | named tunnel token |
 | `CLOUDFLARED` | `C:\cloudflared\cloudflared.exe` | cloudflared binary |
 | `WARP_CLI` | auto | warp-cli binary |

@@ -19,3 +19,6 @@ cloudflared.yml
 # local phone bundle
 dist-android/
 *.zip
+
+# reference clones
+.refs/

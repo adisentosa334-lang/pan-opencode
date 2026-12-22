@@ -285,6 +285,7 @@ func (s *Server) apiStatus(w http.ResponseWriter, r *http.Request) {
 		"warp":   s.warpStatus(),
 		"tor":    s.torStatus(),
 		"ip":     s.currentIP(r.Context()),
+		"ledger": s.ledgerStats(r.Context()),
 		"models": map[string]any{"cached": modelsCached},
 	})
 }
@@ -311,13 +312,22 @@ func (s *Server) apiPutConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
+	if next.EgressMode == "pool" {
+		p, perr := buildEgressPool(next)
+		if perr != nil {
+			writeJSONError(w, http.StatusBadRequest, "bad_request", perr.Error())
+			return
+		}
+		s.setPool(p)
+	} else {
+		s.setPool(nil)
+	}
 	if err := saveAppConfig(next); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "save_failed", err.Error())
 		return
 	}
 	s.setApp(next)
 	s.setClient(client)
-	s.setEffective(effective)
 	cfg := s.getCfg()
 	cfg.OpenCodeKey = next.OpenCodeKey
 	cfg.MaxRetries = next.MaxRetries

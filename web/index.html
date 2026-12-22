@@ -54,6 +54,9 @@
           <div><dt>Egress aktif</dt><dd id="fEffective">-</dd></div>
           <div><dt>Mode</dt><dd id="fMode">-</dd></div>
           <div><dt>IP publik</dt><dd id="fIP" class="mono">-</dd></div>
+          <div><dt>Egress block</dt><dd id="fBlock" class="mono">-</dd></div>
+          <div><dt>Kuota (block terpakai)</dt><dd id="fLedger">-</dd></div>
+          <div><dt>Reset kuota</dt><dd id="fReset" class="mono">-</dd></div>
           <div><dt>Cloudflare colo</dt><dd id="fColo" class="mono">-</dd></div>
           <div><dt>Uptime</dt><dd id="fUptime">-</dd></div>
           <div><dt>Tunnel publik</dt><dd id="fTunnel" class="mono">-</dd></div>
@@ -74,6 +77,7 @@
           <label class="choice"><input type="radio" name="egressMode" value="proxy"> HTTP proxy</label>
           <label class="choice"><input type="radio" name="egressMode" value="tor"> Tor SOCKS5</label>
           <label class="choice"><input type="radio" name="egressMode" value="direct"> Langsung (tanpa proxy)</label>
+          <label class="choice"><input type="radio" name="egressMode" value="pool"> Proxy pool (rotasi saat limit)</label>
         </fieldset>
         <div class="field" id="proxyField">
           <label for="proxyUrl">URL HTTP proxy</label>
@@ -82,6 +86,10 @@
         <div class="field" id="torField">
           <label for="torAddr">Alamat SOCKS5 Tor</label>
           <input id="torAddr" type="text" placeholder="127.0.0.1:9050" spellcheck="false">
+        </div>
+        <div class="field" id="poolField">
+          <label for="proxyPool">Daftar proxy pool (baris per proxy)</label>
+          <textarea id="proxyPool" rows="4" placeholder="http://127.0.0.1:41987&#10;socks5://vps1:40002&#10;http://user:pass@residential:8080" spellcheck="false"></textarea>
         </div>
         <div class="actions">
           <button type="submit" class="primary">Simpan egress</button>
