@@ -22,3 +22,7 @@ dist-android/
 
 # reference clones
 .refs/
+
+# windscribe credentials
+ws-accounts.txt
+.ws-hop

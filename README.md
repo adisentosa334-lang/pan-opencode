@@ -59,7 +59,30 @@ public tunnel: every `/v1/*` request needs `Authorization: Bearer <key>` or
 `cloudflared.yml`, set the tunnel UUID, credentials path, and hostname. Do not
 commit `cloudflared.yml` or the credentials JSON.
 
-## Web dashboard
+## Windscribe multi-account rotator
+
+`windscribe-hop.sh` (shipped in releases; POSIX sh — Linux/VPS native, runs
+in WSL2/Termux too; on bare Windows swap the `wsctl` calls for `wscmd`)
+gives the gateway a rotating, non-shared egress: each Windscribe account is
+its own /32 pool, and the script falls through accounts when the current
+one's IPs are exhausted or multi-IP rotation is unavailable.
+
+```sh
+# 1. Install the Windscribe client + CLI (wsctl on Linux/WSL/Termux, wscmd on Windows)
+# 2. Fill ws-accounts.txt next to the script, one account per line:
+#      user1 password1
+#      user2 password2
+# 3. Point the gateway at it
+./pan-opencode -rotate-cmd ./windscribe-hop.sh
+# optional: run the client in proxy mode and add its SOCKS port to the pool
+./pan-opencode -proxy-pool "socks5://127.0.0.1:1080" -rotate-cmd ./windscribe-hop.sh
+```
+
+On every `429 FreeUsageLimitError` the gateway runs the script; it first
+tries an in-account `connection rotate` (new IP, same /32 family), then
+switches to the next account (new /32 = new daily free-tier budget).
+`ws-accounts.txt` is gitignored — never commit it.
+
 
 Open `http://127.0.0.1:8787/` or `https://opencode.renunganbot.qzz.io/`. The
 panel asks for the API key from `api-key.txt` (or the key printed at startup),
