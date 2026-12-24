@@ -1,0 +1,9 @@
+[Unit]
+Description=Windscribe pty login bridge (FIFO)
+
+[Service]
+Environment=XDG_RUNTIME_DIR=/run/user/1001
+ExecStartPre=/bin/sh -c "rm -f /tmp/ws-pty.out; [ -p /tmp/ws-pty.fifo ] || mkfifo /tmp/ws-pty.fifo; chmod 666 /tmp/ws-pty.fifo"
+ExecStart=/usr/bin/python3 /home/wsuser/wspty2.py
+Restart=on-failure
+RestartSec=3
