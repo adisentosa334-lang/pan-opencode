@@ -43,3 +43,19 @@ func TestValidatePoolRequiresEntries(t *testing.T) {
 		t.Fatalf("valid pool rejected: %v", err)
 	}
 }
+
+func TestCurrentBlockPoolAware(t *testing.T) {
+	s := &Server{}
+	p, err := newEgressPool("http://a:1 http://b:2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.setPool(p)
+	if got := s.currentBlock(nil); got != "pool:http://a:1" {
+		t.Fatalf("pool block = %q, want pool:http://a:1", got)
+	}
+	p.Rotate()
+	if got := s.currentBlock(nil); got != "pool:http://b:2" {
+		t.Fatalf("pool block after rotate = %q, want pool:http://b:2", got)
+	}
+}

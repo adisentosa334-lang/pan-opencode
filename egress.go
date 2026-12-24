@@ -131,8 +131,15 @@ func (s *Server) ledgerStats(ctx context.Context) map[string]any {
 	out["currentBlock"] = s.currentBlock(ctx)
 	return out
 }
-// currentBlock masks the live egress IP into its quota block.
+// currentBlock returns the quota key for the active egress. In pool mode the
+// key is the active exit itself (deterministic, no IP probe): one exit is one
+// block. Otherwise it masks the live egress IP (IPv6 /64, IPv4 /32).
 func (s *Server) currentBlock(ctx context.Context) string {
+	if p := s.getPool(); p != nil {
+		if a := p.Active(); a != "" {
+			return "pool:" + a
+		}
+	}
 	s.mu.Lock()
 	cached, at := s.ipCache, s.ipAt
 	s.mu.Unlock()

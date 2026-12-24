@@ -506,6 +506,14 @@ func (s *Server) handleForward(w http.ResponseWriter, r *http.Request, laneKey, 
 				}
 				s.logger.Printf("free limit hit (attempt %d/%d), rotating egress", attempt, maxAttempts)
 				if s.rotateAndRetry(r.Context(), "free-limit") {
+					// The sticky session is per egress block: re-mint it for the
+					// newly active block, or upstream ties the old block's risk
+					// bookkeeping to the new egress.
+					if free && s.ledger != nil {
+						if ns, ok := s.ledger.sessionFor(s.currentBlock(r.Context()), time.Now()); ok {
+							headers["x-opencode-session"] = ns
+						}
+					}
 					continue
 				}
 				s.logger.Printf("rotation unavailable; returning upstream free-limit")

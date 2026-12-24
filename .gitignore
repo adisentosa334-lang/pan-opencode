@@ -23,6 +23,9 @@ dist-android/
 # reference clones
 .refs/
 
+# local test binaries
+wsl-pan-opencode
+
 # windscribe credentials
 ws-accounts.txt
 .ws-hop

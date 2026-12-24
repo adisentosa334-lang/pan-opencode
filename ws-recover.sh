@@ -87,11 +87,13 @@ sed -i "s/^ShareProxyGatewayEnabled=.*/ShareProxyGatewayEnabled=true/" "$CONF"
 sed -i "s/^ShareProxyGatewayPort=.*/ShareProxyGatewayPort=1080/" "$CONF"
 sed -i "s/^ShareProxyGatewayWhileConnected=.*/ShareProxyGatewayWhileConnected=true/" "$CONF"
 sed -i "s/^FirewallMode=.*/FirewallMode=Off/" "$CONF"
-run_ws "systemctl --user restart windscribe"
-sleep 6
+# HARD RULE: no service restart here - a restart in the CLI-only build
+# drops the login session. Saved conf changes apply on the next command.
+sleep 4
+run_ws "timeout 30 windscribe-cli firewall off" || true
 run_ws "timeout 60 windscribe-cli connect best" || echo "connect_warn"
 sleep 8
-run_ws "timeout 20 windscribe-cli firewall off" || true
+run_ws "timeout 30 windscribe-cli firewall off" || true
 PROXY_IP=$(curl -s -m 15 -x http://127.0.0.1:1080 https://api.ipify.org || echo "")
 DIRECT_IP=$(curl -s -m 15 https://api.ipify.org || echo "")
 echo "== proxy egress: ${PROXY_IP:-NONE} | direct egress: $DIRECT_IP =="
