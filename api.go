@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -497,33 +498,14 @@ func (s *Server) currentIP(ctx context.Context) egressIP {
 
 	cctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
+	// Probe the upstream origin itself: the quota meter is keyed on the
+	// egress Cloudflare sees for THIS domain, and per-domain routing (e.g.
+	// a router rule that sends only opencode.ai to a cellular line) makes
+	// generic WAN probes (ipify, cloudflare.com) report the wrong block.
 	var res egressIP
-	if s.getApp().IPv4Only {
-		// cdn-cgi/trace reports the host's v6 even on a v4-dialed client,
-		// which would park a bogus v6 block. Use ipify, which echoes the
-		// source IP the request actually left on.
-		req, err := http.NewRequestWithContext(cctx, http.MethodGet, "https://api.ipify.org", nil)
-		if err != nil {
-			res.Err = err.Error()
-		} else {
-			resp, derr := s.httpClient().Do(req)
-			if derr != nil {
-				res.Err = derr.Error()
-			} else {
-				body, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-				resp.Body.Close()
-				if rerr != nil {
-					res.Err = rerr.Error()
-				} else {
-					res.IP = strings.TrimSpace(string(body))
-					if res.IP == "" {
-						res.Err = "ipify returned no ip"
-					}
-				}
-			}
-		}
-	} else {
-		req, err := http.NewRequestWithContext(cctx, http.MethodGet, "https://cloudflare.com/cdn-cgi/trace", nil)
+	orig := s.getCfg().Upstream
+	if u, uerr := url.Parse(orig); uerr == nil && u.Host != "" {
+		req, err := http.NewRequestWithContext(cctx, http.MethodGet, strings.TrimRight(orig, "/")+"/cdn-cgi/trace", nil)
 		if err != nil {
 			res.Err = err.Error()
 		} else {
@@ -550,12 +532,36 @@ func (s *Server) currentIP(ctx context.Context) egressIP {
 							res.Colo = v
 						}
 					}
-					if res.IP == "" {
-						res.Err = "trace returned no ip"
-					}
 				}
 			}
 		}
+	}
+	if res.IP == "" {
+		// Not a Cloudflare-fronted origin: fall back to a plain echo.
+		fall := "https://api.ipify.org"
+		if s.getApp().IPv4Only {
+			fall = "https://api4.ipify.org"
+		}
+		req, err := http.NewRequestWithContext(cctx, http.MethodGet, fall, nil)
+		if err != nil {
+			res.Err = err.Error()
+		} else {
+			resp, derr := s.httpClient().Do(req)
+			if derr != nil {
+				res.Err = derr.Error()
+			} else {
+				body, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+				resp.Body.Close()
+				if rerr != nil {
+					res.Err = rerr.Error()
+				} else {
+					res.IP = strings.TrimSpace(string(body))
+				}
+			}
+		}
+	}
+	if res.IP == "" && res.Err == "" {
+		res.Err = "no egress ip"
 	}
 	s.mu.Lock()
 	s.ipCache = res
