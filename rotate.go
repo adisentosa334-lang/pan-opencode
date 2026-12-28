@@ -44,11 +44,14 @@ func (rt *Rotator) Rotate(ctx context.Context, reason string) bool {
 		ok, msg := torNewNYM()
 		log.Printf("tor rotate: %s", msg)
 		rotated = ok
-	case rt.WarpCLI != "":
+	case rt.Mode == "auto" && rt.WarpCLI != "":
+		// WARP auto-hop only makes sense in auto mode (openhop proxy in front).
+		// In direct/pool/tor the user chose that egress on purpose; never flip
+		// WARP on behind their back.
 		rotated = rt.hopWarp(ctx)
 	}
 	if !rotated {
-		log.Printf("no rotator available (set rotate command, use Tor mode, or start the Cloudflare WARP daemon)")
+		log.Printf("no rotator available (set a rotate command, or use Tor/auto mode)")
 		return false
 	}
 	bumpOpenhopEpoch()
