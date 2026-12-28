@@ -278,6 +278,7 @@ func (s *Server) apiStatus(w http.ResponseWriter, r *http.Request) {
 			"proxyUrl":  app.ProxyURL,
 			"torAddr":   app.TorAddr,
 			"upstream":  cfg.Upstream,
+			"ipv4Only":  app.IPv4Only,
 		},
 		"tunnel": map[string]any{
 			"publicUrl": publicBaseURL(cfg),
@@ -496,36 +497,62 @@ func (s *Server) currentIP(ctx context.Context) egressIP {
 
 	cctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(cctx, http.MethodGet, "https://cloudflare.com/cdn-cgi/trace", nil)
 	var res egressIP
-	if err != nil {
-		res.Err = err.Error()
-	} else {
-		resp, derr := s.httpClient().Do(req)
-		if derr != nil {
-			res.Err = derr.Error()
+	if s.getApp().IPv4Only {
+		// cdn-cgi/trace reports the host's v6 even on a v4-dialed client,
+		// which would park a bogus v6 block. Use ipify, which echoes the
+		// source IP the request actually left on.
+		req, err := http.NewRequestWithContext(cctx, http.MethodGet, "https://api.ipify.org", nil)
+		if err != nil {
+			res.Err = err.Error()
 		} else {
-			body, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
-			resp.Body.Close()
-			if rerr != nil {
-				res.Err = rerr.Error()
+			resp, derr := s.httpClient().Do(req)
+			if derr != nil {
+				res.Err = derr.Error()
 			} else {
-				for _, line := range strings.Split(string(body), "\n") {
-					k, v, ok := strings.Cut(line, "=")
-					if !ok {
-						continue
-					}
-					switch k {
-					case "ip":
-						res.IP = v
-					case "warp":
-						res.Warp = v
-					case "colo":
-						res.Colo = v
+				body, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+				resp.Body.Close()
+				if rerr != nil {
+					res.Err = rerr.Error()
+				} else {
+					res.IP = strings.TrimSpace(string(body))
+					if res.IP == "" {
+						res.Err = "ipify returned no ip"
 					}
 				}
-				if res.IP == "" {
-					res.Err = "trace returned no ip"
+			}
+		}
+	} else {
+		req, err := http.NewRequestWithContext(cctx, http.MethodGet, "https://cloudflare.com/cdn-cgi/trace", nil)
+		if err != nil {
+			res.Err = err.Error()
+		} else {
+			resp, derr := s.httpClient().Do(req)
+			if derr != nil {
+				res.Err = derr.Error()
+			} else {
+				body, rerr := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+				resp.Body.Close()
+				if rerr != nil {
+					res.Err = rerr.Error()
+				} else {
+					for _, line := range strings.Split(string(body), "\n") {
+						k, v, ok := strings.Cut(line, "=")
+						if !ok {
+							continue
+						}
+						switch k {
+						case "ip":
+							res.IP = v
+						case "warp":
+							res.Warp = v
+						case "colo":
+							res.Colo = v
+						}
+					}
+					if res.IP == "" {
+						res.Err = "trace returned no ip"
+					}
 				}
 			}
 		}

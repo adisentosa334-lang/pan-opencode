@@ -149,6 +149,7 @@ function readEgressFields() {
     proxyUrl: $("proxyUrl").value.trim(),
     torAddr: $("torAddr").value.trim(),
     proxyPool: $("proxyPool").value,
+    ipv4Only: $("ipv4Only").checked,
   };
 }
 
@@ -167,6 +168,7 @@ function fillConfig(cfg) {
   $("proxyUrl").value = cfg.proxyUrl || "";
   $("torAddr").value = cfg.torAddr || "";
   $("proxyPool").value = cfg.proxyPool || "";
+  $("ipv4Only").checked = !!cfg.ipv4Only;
   $("ocKey").value = cfg.opencodeKey || "";
   $("maxRetries").value = cfg.maxRetries;
   $("rotateCmd").value = cfg.rotateCmd || "";

@@ -91,6 +91,12 @@
           <label for="proxyPool">Daftar proxy pool (baris per proxy)</label>
           <textarea id="proxyPool" rows="4" placeholder="http://127.0.0.1:41987&#10;socks5://vps1:40002&#10;http://user:pass@residential:8080" spellcheck="false"></textarea>
         </div>
+        <div class="field">
+          <label class="choice">
+            <input id="ipv4Only" type="checkbox">
+            Paksa IPv4-only (egres lewat jalur IPv4, tidak lewat IPv6)
+          </label>
+        </div>
         <div class="actions">
           <button type="submit" class="primary">Simpan egress</button>
           <span id="egressMsg" class="feedback" role="status" aria-live="polite"></span>

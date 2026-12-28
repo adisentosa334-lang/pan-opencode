@@ -26,6 +26,7 @@ type AppConfig struct {
 	OpenCodeKey string `json:"opencodeKey"` // upstream OpenCode key ("public" for free tier)
 	MaxRetries  int    `json:"maxRetries"`  // retries after rotation on free-limit
 	PublicURL   string `json:"publicUrl"`   // optional override for the public base URL
+	IPv4Only    bool   `json:"ipv4Only"`    // force IPv4-only upstream dialing (skip IPv6)
 }
 
 const configFile = "config.json"
@@ -58,6 +59,7 @@ func defaultAppConfig(cfg Config) AppConfig {
 		RotateCmd:   cfg.RotateCmd,
 		OpenCodeKey: cfg.OpenCodeKey,
 		MaxRetries:  cfg.MaxRetries,
+		IPv4Only:    cfg.IPv4Only,
 	}
 }
 
@@ -138,6 +140,9 @@ func buildClient(a AppConfig) (*http.Client, string, error) {
 		ResponseHeaderTimeout: 0,
 	}
 	effective := "direct"
+	if a.IPv4Only {
+		tr.DialContext = ipv4DialContext()
+	}
 	switch a.EgressMode {
 	case "proxy":
 		u, err := url.Parse(strings.TrimSpace(a.ProxyURL))
@@ -165,7 +170,54 @@ func buildClient(a AppConfig) (*http.Client, string, error) {
 		// direct fallback for models outside the free tier.
 		effective = "pool (" + fmt.Sprint(len(strings.Fields(a.ProxyPool))) + " exits)"
 	}
+	if a.IPv4Only {
+		effective += " (ipv4-only)"
+	}
 	return &http.Client{Transport: tr}, effective, nil
+}
+
+// ipv4DialContext returns a DialContext that resolves and dials IPv4 only.
+// Used when egress must leave through the v4 stack (e.g. a v4-only router
+// rule), so dual-stack hosts do not leak out on IPv6.
+func ipv4DialContext() func(ctx context.Context, network, addr string) (net.Conn, error) {
+	d := net.Dialer{Timeout: 15 * time.Second}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if network != "tcp" && network != "tcp4" {
+			return nil, fmt.Errorf("ipv4-only: unsupported network %q", network)
+		}
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			host = addr
+		}
+		var ips []net.IP
+		if ip := net.ParseIP(host); ip != nil {
+			v4 := ip.To4()
+			if v4 == nil {
+				return nil, fmt.Errorf("ipv4-only: %s is IPv6", host)
+			}
+			ips = []net.IP{v4}
+		} else {
+			r := net.Resolver{PreferGo: true}
+			ips, err = r.LookupIP(ctx, "ip4", host)
+			if err != nil {
+				return nil, err
+			}
+		}
+		var last error
+		for _, ip := range ips {
+			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			conn, derr := d.DialContext(cctx, "tcp4", net.JoinHostPort(ip.String(), port))
+			cancel()
+			if derr == nil {
+				return conn, nil
+			}
+			last = derr
+		}
+		if last == nil {
+			last = fmt.Errorf("ipv4-only: no IPv4 address for %s", host)
+		}
+		return nil, last
+	}
 }
 
 // socks5DialContext returns a DialContext that tunnels TCP through a SOCKS5

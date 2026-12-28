@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -38,11 +39,22 @@ type Config struct {
 	EgressMode   string
 	TorAddr      string
 	PublicURL    string
+	IPv4Only     bool
 }
 
 func env(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
 		return v
+	}
+	return def
+}
+
+func envBool(key string, def bool) bool {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err == nil {
+			return b
+		}
 	}
 	return def
 }
@@ -138,6 +150,7 @@ func main() {
 	flag.StringVar(&cfg.TunnelConfig, "tunnel-config", env("PANOPENCODE_TUNNEL_CONFIG", ""), "cloudflared config.yml for a named tunnel (used when no token)")
 	flag.StringVar(&cfg.Cloudflared, "cloudflared", "", "path to cloudflared")
 	flag.StringVar(&cfg.ProxyPool, "proxy-pool", env("PANOPENCODE_PROXY_POOL", ""), "newline/whitespace-separated proxy pool for egressMode=pool")
+	flag.BoolVar(&cfg.IPv4Only, "ipv4", envBool("PANOPENCODE_IPV4", false), "force IPv4-only upstream dialing (skip IPv6 egress)")
 	flag.DurationVar(&cfg.ModelsTTL, "models-ttl", 10*time.Minute, "cache TTL for /v1/models")
 	flag.Parse()
 
@@ -168,6 +181,10 @@ func main() {
 	if strings.TrimSpace(cfg.ProxyPool) != "" {
 		appCfg.ProxyPool = cfg.ProxyPool
 		appCfg.EgressMode = "pool"
+	}
+	// -ipv4 / PANOPENCODE_IPV4 wins over the saved config.json.
+	if cfg.IPv4Only {
+		appCfg.IPv4Only = true
 	}
 	cfg.ProxyPool = appCfg.ProxyPool
 	cfg.Proxy = appCfg.ProxyURL
