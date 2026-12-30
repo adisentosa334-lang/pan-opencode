@@ -37,28 +37,28 @@ var hopHeaders = map[string]bool{
 }
 
 type Server struct {
-	cfgMu   sync.RWMutex
-	cfg     Config
-	appMu   sync.RWMutex
-	app     AppConfig
-	keyMu   sync.RWMutex
-	apiKey  string
+	cfgMu    sync.RWMutex
+	cfg      Config
+	appMu    sync.RWMutex
+	app      AppConfig
+	keyMu    sync.RWMutex
+	apiKey   string
 	clientMu sync.RWMutex
-	client  *http.Client
-	rotator *Rotator
-	pool    *EgressPool
-	ledger  *ledgerState
-	logger  *log.Logger
+	client   *http.Client
+	rotator  *Rotator
+	pool     *EgressPool
+	ledger   *ledgerState
+	logger   *log.Logger
 
 	mu        sync.Mutex
 	models    map[string]modelEntry
 	modelsAt  time.Time
 	modelsRaw []byte
 	ipCache   egressIP
-	ipAt     time.Time
-	started  time.Time
+	ipAt      time.Time
+	started   time.Time
 	effective string
-	logRing  *logRing
+	logRing   *logRing
 }
 
 type egressIP struct {
@@ -239,9 +239,9 @@ func (s *Server) handleV1(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) upstreamHeaders(apiKey string, free bool, messagesLane bool) map[string]string {
 	h := map[string]string{
-		"Authorization":    "Bearer " + apiKey,
+		"Authorization":     "Bearer " + apiKey,
 		"x-opencode-client": "cli",
-		"User-Agent":       "opencode/latest/2.1.4/cli",
+		"User-Agent":        "opencode/latest/2.6.7/cli",
 	}
 	if !free {
 		h["x-opencode-client"] = "desktop"
@@ -252,6 +252,14 @@ func (s *Server) upstreamHeaders(apiKey string, free bool, messagesLane bool) ma
 		h["anthropic-version"] = "2023-06-01"
 	}
 	return h
+}
+
+// setSessionHeaders mirrors the session trio the CLI sends: the ledger-minted
+// session is repeated in every header OpenCode's router might key on.
+func setSessionHeaders(h map[string]string, sess string) {
+	h["x-opencode-session"] = sess
+	h["x-session-affinity"] = sess
+	h["x-opencode-session-id"] = sess
 }
 
 func isFreeModel(id string) bool {
@@ -296,7 +304,7 @@ func (s *Server) fetchModels(ctx context.Context, force bool) ([]byte, error) {
 	}
 	req.Header.Set("Authorization", "Bearer public")
 	req.Header.Set("x-opencode-client", "cli")
-	req.Header.Set("User-Agent", "opencode/latest/2.1.4/cli")
+	req.Header.Set("User-Agent", "opencode/latest/2.6.7/cli")
 	resp, err := s.httpClient().Do(req)
 	if err != nil {
 		return nil, err
@@ -463,9 +471,8 @@ func (s *Server) handleForward(w http.ResponseWriter, r *http.Request, laneKey, 
 				return
 			}
 		}
-		headers["x-opencode-session"] = sess
+		setSessionHeaders(headers, sess)
 	}
-
 
 	maxAttempts := cfg.MaxRetries + 1
 	if maxAttempts < 1 {
@@ -511,7 +518,7 @@ func (s *Server) handleForward(w http.ResponseWriter, r *http.Request, laneKey, 
 					// bookkeeping to the new egress.
 					if free && s.ledger != nil {
 						if ns, ok := s.ledger.sessionFor(s.currentBlock(r.Context()), time.Now()); ok {
-							headers["x-opencode-session"] = ns
+							setSessionHeaders(headers, ns)
 						}
 					}
 					continue
